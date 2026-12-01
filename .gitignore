@@ -7,15 +7,14 @@
 *.dll
 *.so
 *.dylib
+/aoc2026
 
 # Test binary, built with `go test -c`
 *.test
 
 # Code coverage profiles and other test artifacts
 *.out
-coverage.html
-coverage.txt
-coverage.xml
+coverage.*
 *.coverprofile
 profile.cov
 
