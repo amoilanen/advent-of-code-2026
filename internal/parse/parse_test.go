@@ -2,7 +2,11 @@ package parse
 
 import (
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
+
+	"github.com/amoilanen/advent-of-code-2026/internal/aoctest"
 )
 
 func TestLines(t *testing.T) {
@@ -33,29 +37,28 @@ func TestIntLines(t *testing.T) {
 		name    string
 		input   string
 		want    []int
-		wantErr string
+		wantErr error
 	}{
 		{name: "empty input", input: "", want: []int{}},
 		{name: "one number per line", input: "1\n-2\n30\n", want: []int{1, -2, 30}},
 		{name: "surrounding spaces", input: " 7 \n8", want: []int{7, 8}},
-		{name: "not a number", input: "1\nx\n3", wantErr: `line 2: strconv.Atoi: parsing "x": invalid syntax`},
-		{name: "blank line", input: "1\n\n3", wantErr: `line 2: strconv.Atoi: parsing "": invalid syntax`},
+		{name: "not a number", input: "1\nx\n3", wantErr: strconv.ErrSyntax},
+		{name: "blank line", input: "1\n\n3", wantErr: strconv.ErrSyntax},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := IntLines(tt.input)
-			if tt.wantErr != "" {
-				if err == nil || err.Error() != tt.wantErr {
-					t.Fatalf("IntLines(%q) error = %v, want %q", tt.input, err, tt.wantErr)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("IntLines(%q) unexpected error: %v", tt.input, err)
-			}
+			aoctest.CheckErr(t, err, tt.wantErr)
 			if !slices.Equal(got, tt.want) {
 				t.Errorf("IntLines(%q) = %v, want %v", tt.input, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestIntLinesReportsLineNumber(t *testing.T) {
+	_, err := IntLines("1\nx\n3")
+	if want := "line 2: "; err == nil || !strings.HasPrefix(err.Error(), want) {
+		t.Errorf("error = %v, want it to start with %q", err, want)
 	}
 }

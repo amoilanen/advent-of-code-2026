@@ -1,8 +1,8 @@
 package day01
 
 import (
-	"errors"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/amoilanen/advent-of-code-2026/internal/aoctest"
@@ -11,26 +11,21 @@ import (
 func mustParse(tb testing.TB, input string) []int {
 	tb.Helper()
 	ids, err := Parse(input)
-	if err != nil {
-		tb.Fatal(err)
-	}
+	aoctest.CheckErr(tb, err, nil)
 	return ids
 }
 
 func TestParse(t *testing.T) {
 	got, err := Parse("57\n55\n76\n")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	aoctest.CheckErr(t, err, nil)
 	if want := []int{57, 55, 76}; !slices.Equal(got, want) {
 		t.Errorf("Parse() = %v, want %v", got, want)
 	}
 }
 
 func TestParseRejectsInvalidIDs(t *testing.T) {
-	if _, err := Parse("57\nabc\n"); err == nil {
-		t.Error("Parse() succeeded on an invalid ID, want an error")
-	}
+	_, err := Parse("57\nabc\n")
+	aoctest.CheckErr(t, err, strconv.ErrSyntax)
 }
 
 func TestRank(t *testing.T) {
@@ -55,9 +50,7 @@ func TestRank(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := rank(tt.values, tt.n, tt.order)
-			if !errors.Is(err, tt.wantErr) {
-				t.Fatalf("rank(%v, %d) error = %v, want %v", tt.values, tt.n, err, tt.wantErr)
-			}
+			aoctest.CheckErr(t, err, tt.wantErr)
 			if !slices.Equal(got, tt.want) {
 				t.Errorf("rank(%v, %d) = %v, want %v", tt.values, tt.n, got, tt.want)
 			}
@@ -80,9 +73,7 @@ func TestPart1(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := Part1(tt.ids)
-			if !errors.Is(err, tt.wantErr) {
-				t.Fatalf("Part1(%v) error = %v, want %v", tt.ids, err, tt.wantErr)
-			}
+			aoctest.CheckErr(t, err, tt.wantErr)
 			if got != tt.want {
 				t.Errorf("Part1(%v) = %d, want %d", tt.ids, got, tt.want)
 			}
@@ -105,9 +96,7 @@ func TestPart2(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := Part2(tt.ids)
-			if !errors.Is(err, tt.wantErr) {
-				t.Fatalf("Part2(%v) error = %v, want %v", tt.ids, err, tt.wantErr)
-			}
+			aoctest.CheckErr(t, err, tt.wantErr)
 			if got != tt.want {
 				t.Errorf("Part2(%v) = %d, want %d", tt.ids, got, tt.want)
 			}
@@ -129,11 +118,15 @@ func TestExample(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got, err := rank(ids, 3, tt.order); err != nil || !slices.Equal(got, tt.wantIDs) {
-				t.Errorf("rank() = %v, %v, want %v", got, err, tt.wantIDs)
+			gotIDs, err := rank(ids, 3, tt.order)
+			aoctest.CheckErr(t, err, nil)
+			if !slices.Equal(gotIDs, tt.wantIDs) {
+				t.Errorf("rank() = %v, want %v", gotIDs, tt.wantIDs)
 			}
-			if got, err := tt.part(ids); err != nil || got != tt.wantPart {
-				t.Errorf("answer = %d, %v, want %d", got, err, tt.wantPart)
+			got, err := tt.part(ids)
+			aoctest.CheckErr(t, err, nil)
+			if got != tt.wantPart {
+				t.Errorf("answer = %d, want %d", got, tt.wantPart)
 			}
 		})
 	}
@@ -151,8 +144,10 @@ func TestAnswers(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got, err := tt.part(ids); err != nil || got != tt.want {
-				t.Errorf("answer = %d, %v, want %d", got, err, tt.want)
+			got, err := tt.part(ids)
+			aoctest.CheckErr(t, err, nil)
+			if got != tt.want {
+				t.Errorf("answer = %d, want %d", got, tt.want)
 			}
 		})
 	}
@@ -164,28 +159,30 @@ func TestPuzzle(t *testing.T) {
 		t.Errorf("Number = %d, want 1", day.Number)
 	}
 	const input = "1\n2\n2\n3\n3\n3\n4\n4\n4\n4\n"
-	if got, err := day.Part1(input); err != nil || got != 4*3*2 {
-		t.Errorf("Part1() = %v, %v, want %d", got, err, 4*3*2)
+	got, err := day.Part1(input)
+	aoctest.CheckErr(t, err, nil)
+	if got != 4*3*2 {
+		t.Errorf("Part1() = %v, want %d", got, 4*3*2)
 	}
-	if got, err := day.Part2(input); err != nil || got != 1*2*3 {
-		t.Errorf("Part2() = %v, %v, want %d", got, err, 1*2*3)
+	got, err = day.Part2(input)
+	aoctest.CheckErr(t, err, nil)
+	if got != 1*2*3 {
+		t.Errorf("Part2() = %v, want %d", got, 1*2*3)
 	}
 }
 
 func BenchmarkPart1(b *testing.B) {
 	ids := mustParse(b, aoctest.Input(b, 1))
 	for b.Loop() {
-		if _, err := Part1(ids); err != nil {
-			b.Fatal(err)
-		}
+		_, err := Part1(ids)
+		aoctest.CheckErr(b, err, nil)
 	}
 }
 
 func BenchmarkPart2(b *testing.B) {
 	ids := mustParse(b, aoctest.Input(b, 1))
 	for b.Loop() {
-		if _, err := Part2(ids); err != nil {
-			b.Fatal(err)
-		}
+		_, err := Part2(ids)
+		aoctest.CheckErr(b, err, nil)
 	}
 }

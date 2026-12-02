@@ -2,9 +2,12 @@ package puzzle
 
 import (
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/amoilanen/advent-of-code-2026/internal/aoctest"
 )
 
 var errSolve = errors.New("no solution")
@@ -23,29 +26,20 @@ func TestSolve(t *testing.T) {
 		part    Part
 		input   string
 		want    any
-		wantErr bool
+		wantErr error
 	}{
 		{name: "parses and solves", part: Solve(parseInt, double), input: "21", want: 42},
-		{name: "reports parse errors", part: Solve(parseInt, double), input: "x", wantErr: true},
-		{name: "reports solve errors", part: Solve(parseInt, fail), input: "1", wantErr: true},
+		{name: "parse error", part: Solve(parseInt, double), input: "x", wantErr: strconv.ErrSyntax},
+		{name: "solve error", part: Solve(parseInt, fail), input: "1", wantErr: errSolve},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := tt.part(tt.input)
-			if (err != nil) != tt.wantErr {
-				t.Fatalf("error = %v, wantErr %v", err, tt.wantErr)
-			}
+			aoctest.CheckErr(t, err, tt.wantErr)
 			if got != tt.want {
 				t.Errorf("answer = %v, want %v", got, tt.want)
 			}
 		})
-	}
-}
-
-func TestSolveWrapsSolveError(t *testing.T) {
-	_, err := Solve(parseInt, fail)("1")
-	if !errors.Is(err, errSolve) {
-		t.Errorf("error = %v, want it to wrap %v", err, errSolve)
 	}
 }
 
@@ -55,7 +49,7 @@ func TestDayRun(t *testing.T) {
 		day     Day
 		input   string
 		want    string
-		wantErr string
+		wantErr error
 	}{
 		{
 			name:  "both parts",
@@ -74,19 +68,14 @@ func TestDayRun(t *testing.T) {
 			day:     Day{Number: 2, Part1: Solve(parseInt, double), Part2: Solve(parseInt, fail)},
 			input:   "5",
 			want:    "Day 2\n  Part 1: 10\n",
-			wantErr: "day 2, part 2: no solution",
+			wantErr: errSolve,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var out strings.Builder
 			err := tt.day.Run(&out, tt.input)
-			if tt.wantErr == "" && err != nil {
-				t.Fatalf("unexpected error: %v", err)
-			}
-			if tt.wantErr != "" && (err == nil || err.Error() != tt.wantErr) {
-				t.Fatalf("error = %v, want %q", err, tt.wantErr)
-			}
+			aoctest.CheckErr(t, err, tt.wantErr)
 			if got := out.String(); got != tt.want {
 				t.Errorf("output = %q, want %q", got, tt.want)
 			}
@@ -97,10 +86,10 @@ func TestDayRun(t *testing.T) {
 func TestDayRunReportsWriteErrors(t *testing.T) {
 	day := Day{Number: 1, Part1: Solve(parseInt, double)}
 	for _, failAfter := range []int{0, 1} {
-		w := &failingWriter{writesLeft: failAfter}
-		if err := day.Run(w, "1"); !errors.Is(err, errWrite) {
-			t.Errorf("failing after %d writes: error = %v, want %v", failAfter, err, errWrite)
-		}
+		t.Run(fmt.Sprintf("failing after %d writes", failAfter), func(t *testing.T) {
+			err := day.Run(&failingWriter{writesLeft: failAfter}, "1")
+			aoctest.CheckErr(t, err, errWrite)
+		})
 	}
 }
 

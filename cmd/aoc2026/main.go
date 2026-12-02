@@ -11,6 +11,11 @@ import (
 	"github.com/amoilanen/advent-of-code-2026/internal/puzzle"
 )
 
+var (
+	errUsage     = errors.New("invalid arguments")
+	errNotSolved = errors.New("not solved yet")
+)
+
 type inputLoader func(day int) (string, error)
 
 func main() {
@@ -22,16 +27,26 @@ func main() {
 
 func run(args []string, days []puzzle.Day, loadInput inputLoader, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet("aoc2026", flag.ContinueOnError)
-	flags.SetOutput(stderr)
+	// Silences Parse, which would print errors and usage to stderr itself:
+	// requested help belongs on stdout and errors are reported by the caller.
+	flags.SetOutput(io.Discard)
 	day := flags.Int("day", 0, "the `number` of the day to run (default: all solved days)")
+	printUsage := func(w io.Writer) {
+		flags.SetOutput(w)
+		flags.Usage()
+	}
+
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
+			printUsage(stdout)
 			return nil
 		}
-		return err
+		printUsage(stderr)
+		return fmt.Errorf("%w: %v", errUsage, err)
 	}
 	if flags.NArg() > 0 {
-		return fmt.Errorf("unexpected arguments: %q", flags.Args())
+		printUsage(stderr)
+		return fmt.Errorf("%w: unexpected %q", errUsage, flags.Args())
 	}
 
 	selected, err := selectDays(days, *day)
@@ -63,5 +78,5 @@ func selectDays(days []puzzle.Day, number int) ([]puzzle.Day, error) {
 			return []puzzle.Day{d}, nil
 		}
 	}
-	return nil, fmt.Errorf("day %d is not solved yet", number)
+	return nil, fmt.Errorf("day %d: %w", number, errNotSolved)
 }
