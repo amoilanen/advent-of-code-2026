@@ -20,6 +20,8 @@ func increment(n int) (int, error) { return n + 1, nil }
 
 func fail(int) (int, error) { return 0, errSolve }
 
+func square(n int) int { return n * n }
+
 func TestSolve(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -31,6 +33,8 @@ func TestSolve(t *testing.T) {
 		{name: "parses and solves", part: Solve(parseInt, double), input: "21", want: 42},
 		{name: "parse error", part: Solve(parseInt, double), input: "x", wantErr: strconv.ErrSyntax},
 		{name: "solve error", part: Solve(parseInt, fail), input: "1", wantErr: errSolve},
+		{name: "infallible solution", part: Solve(parseInt, Infallible(square)), input: "7", want: 49},
+		{name: "infallible solution, parse error", part: Solve(parseInt, Infallible(square)), input: "x", wantErr: strconv.ErrSyntax},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

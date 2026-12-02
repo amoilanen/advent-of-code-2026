@@ -27,6 +27,14 @@ func Solve[T, R any](parse func(string) (T, error), solve func(T) (R, error)) Pa
 	}
 }
 
+// Infallible adapts a solution that cannot fail to the signature expected by
+// Solve, so that it need not return an error that is always nil.
+func Infallible[T, R any](solve func(T) R) func(T) (R, error) {
+	return func(parsed T) (R, error) {
+		return solve(parsed), nil
+	}
+}
+
 func (d Day) Run(w io.Writer, input string) error {
 	if _, err := fmt.Fprintf(w, "Day %d\n", d.Number); err != nil {
 		return err

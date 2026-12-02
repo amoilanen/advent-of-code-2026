@@ -2,10 +2,12 @@ package main
 
 import (
 	"github.com/amoilanen/advent-of-code-2026/internal/days/day01"
+	"github.com/amoilanen/advent-of-code-2026/internal/days/day02"
 	"github.com/amoilanen/advent-of-code-2026/internal/puzzle"
 )
 
 // Register every new day here, in order.
 var solvedDays = []puzzle.Day{
 	day01.Puzzle(),
+	day02.Puzzle(),
 }
