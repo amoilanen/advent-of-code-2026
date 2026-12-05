@@ -3,6 +3,7 @@ package day03
 import (
 	"errors"
 	"fmt"
+	"iter"
 
 	"github.com/amoilanen/advent-of-code-2026/internal/parse"
 	"github.com/amoilanen/advent-of-code-2026/internal/puzzle"
@@ -18,8 +19,8 @@ var (
 	errRaggedMap   = errors.New("rows of different lengths")
 )
 
-// Forest is the map of the trees: Forest[row][col] tells whether a tree grows
-// there. All rows have the same length.
+// Forest is the map of the trees: Forest[y][x] tells whether a tree grows in
+// row y and column x. All rows have the same length.
 type Forest [][]bool
 
 // Puzzle returns the solution of day 3.
@@ -27,6 +28,7 @@ func Puzzle() puzzle.Day {
 	return puzzle.Day{
 		Number: 3,
 		Part1:  puzzle.Solve(Parse, puzzle.Infallible(Part1)),
+		Part2:  puzzle.Solve(Parse, puzzle.Infallible(Part2)),
 	}
 }
 
@@ -62,27 +64,93 @@ func parseRow(line string) ([]bool, error) {
 }
 
 // Part1 returns the number of grid-aligned squares with a tree at each corner.
+//
+// Every square is counted from its top left corner (x, y), as the square of
+// the given size with corners (x, y), (x + size, y), (x, y + size) and
+// (x + size, y + size).
 func Part1(forest Forest) int {
 	count := 0
-	for r, row := range forest {
-		for c, hasTree := range row {
-			if hasTree {
-				count += forest.squaresFrom(r, c)
+	for x, y := range forest.trees() {
+		for size := 1; size <= forest.maxSquareSpan(); size++ {
+			if forest.hasTree(x+size, y) && // top right
+				forest.hasTree(x, y+size) && // bottom left
+				forest.hasTree(x+size, y+size) { // bottom right
+				count++
 			}
 		}
 	}
 	return count
 }
 
-// squaresFrom counts the squares whose top left corner is the tree at row r
-// and column c. Counting every square only from its top left corner ensures
-// that no square is counted twice.
-func (f Forest) squaresFrom(r, c int) int {
+// Part2 returns the number of squares at any rotation with a tree at each
+// corner.
+//
+// Rotating a square with sides of length L by an angle θ about its top left
+// corner (x, y) turns its sides by the 2D rotation matrix
+//
+//	R(θ) = | cos θ  -sin θ |
+//	       | sin θ   cos θ |
+//
+// into
+//
+//	top side   R(θ)·(L, 0) = ( L cos θ, L sin θ) = ( dx, dy)
+//	left side  R(θ)·(0, L) = (-L sin θ, L cos θ) = (-dy, dx)
+//
+// so its corners are
+//
+//	top left      (x, y)
+//	top right     (x + dx, y + dy)            along the top side
+//	bottom left   (x - dy, y + dx)            along the left side
+//	bottom right  (x + dx - dy, y + dy + dx)  along the top side, then
+//	                                          parallel to the left side
+//
+// Corners lie on the grid, so dx and dy are whole numbers. Only the angles
+// 0° <= θ < 90°, that is dx > 0 and dy >= 0, are tried: the four corners of a
+// square see its sides at angles 90° apart, so exactly one corner sees its top
+// side at such an angle, and every square is counted once, from that corner.
+// A square spans dx + dy rows and as many columns.
+func Part2(forest Forest) int {
 	count := 0
-	for size := 1; r+size < len(f) && c+size < len(f[r]); size++ {
-		if f[r][c+size] && f[r+size][c] && f[r+size][c+size] {
-			count++
+	for x, y := range forest.trees() {
+		for dy := 0; dy < forest.maxSquareSpan(); dy++ {
+			for dx := 1; dx+dy <= forest.maxSquareSpan(); dx++ {
+				if forest.hasTree(x+dx, y+dy) && // top right
+					forest.hasTree(x-dy, y+dx) && // bottom left
+					forest.hasTree(x+dx-dy, y+dy+dx) { // bottom right
+					count++
+				}
+			}
 		}
 	}
 	return count
+}
+
+// maxSquareSpan returns the most rows and columns between the corners of a
+// square that still fits into the map.
+func (f Forest) maxSquareSpan() int {
+	if len(f) == 0 {
+		return 0
+	}
+	return min(len(f), len(f[0])) - 1
+}
+
+// hasTree reports whether a tree grows in column x of row y; there are none
+// outside the map.
+func (f Forest) hasTree(x, y int) bool {
+	return y >= 0 && y < len(f) &&
+		x >= 0 && x < len(f[y]) &&
+		f[y][x]
+}
+
+// trees yields the columns x and rows y of all trees, row by row.
+func (f Forest) trees() iter.Seq2[int, int] {
+	return func(yield func(x, y int) bool) {
+		for y, row := range f {
+			for x, hasTree := range row {
+				if hasTree && !yield(x, y) {
+					return
+				}
+			}
+		}
+	}
 }
