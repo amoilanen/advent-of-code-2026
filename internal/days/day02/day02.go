@@ -1,8 +1,10 @@
 package day02
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/amoilanen/advent-of-code-2026/internal/puzzle"
@@ -74,56 +76,35 @@ func travel(program []Color) int {
 	return total
 }
 
-// rearrange orders the program the way the Elves' trick prescribes: every
-// instruction is the remaining one that moves the robot furthest from where
-// the previous instruction left it.
+// rearrange orders the program so that every instruction moves the robot as
+// far as possible, as the Elves' trick prescribes: all reds first, then all
+// violets, blues, greens, yellows and finally all oranges.
+//
+// Why this order: from a waypoint of some color, the next waypoint of the same
+// color is a whole cycle away, the furthest the robot can go. Every other color
+// is closer: the color just behind the current one is 5 away, the one behind
+// that 4, and so on down to the color just ahead at 1. So the trick
+//
+//  1. repeats the current color until it is used up, and then
+//  2. moves on to the nearest color behind it that is still left.
+//
+// Starting at red, it uses up the reds, steps backwards around the cycle to the
+// violets, uses them up, steps back to the blues, and so on. It never returns
+// to a color: the colors it has passed are used up and the ones it skipped are
+// not in the program. So it sweeps backwards around the cycle exactly once:
+// r, v, b, g, y, o. Going backwards from red, the distance from red drops from
+// 6 to 1, which is why sorting the colors by their distance from the start,
+// furthest first, gives the same order.
 func rearrange(program []Color) []Color {
-	remaining := countColors(program)
-	rearranged := make([]Color, 0, len(program))
-	current := start
-	for {
-		next, ok := remaining.takeFurthestFrom(current)
-		if !ok {
-			return rearranged
-		}
-		rearranged = append(rearranged, next)
-		current = next
-	}
-}
-
-// colorCounts holds how many instructions of each color are left to use.
-type colorCounts [numColors]int
-
-func countColors(program []Color) colorCounts {
-	var counts colorCounts
-	for _, c := range program {
-		counts[c]++
-	}
-	return counts
-}
-
-// takeFurthestFrom uses up an instruction of the color whose next waypoint
-// lies furthest from a waypoint of color c, and returns that color. It reports
-// false when no instructions are left.
-func (counts *colorCounts) takeFurthestFrom(c Color) (Color, bool) {
-	for distance := int(numColors); distance > 0; distance-- {
-		next := c.ahead(distance)
-		if counts[next] > 0 {
-			counts[next]--
-			return next, true
-		}
-	}
-	return 0, false
+	rearranged := slices.Clone(program)
+	slices.SortFunc(rearranged, func(a, b Color) int {
+		return cmp.Compare(start.distanceTo(b), start.distanceTo(a)) // furthest first
+	})
+	return rearranged
 }
 
 // distanceTo returns the distance from a waypoint of color c to the very next
 // waypoint of color next: a whole cycle when both colors are the same.
 func (c Color) distanceTo(next Color) int {
 	return int((next-c+numColors-1)%numColors + 1)
-}
-
-// ahead returns the color of the waypoint the given distance ahead of a
-// waypoint of color c.
-func (c Color) ahead(distance int) Color {
-	return (c + Color(distance)) % numColors
 }

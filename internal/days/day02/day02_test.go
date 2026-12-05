@@ -60,66 +60,6 @@ func TestDistanceTo(t *testing.T) {
 	}
 }
 
-func TestAhead(t *testing.T) {
-	tests := []struct {
-		name     string
-		from     Color
-		distance int
-		want     Color
-	}{
-		{name: "next waypoint", from: Red, distance: 1, want: Orange},
-		{name: "whole cycle", from: Blue, distance: 6, want: Blue},
-		{name: "wraps around the cycle", from: Blue, distance: 3, want: Orange},
-		{name: "last color", from: Red, distance: 5, want: Violet},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := tt.from.ahead(tt.distance); got != tt.want {
-				t.Errorf("%v.ahead(%d) = %v, want %v", tt.from, tt.distance, got, tt.want)
-			}
-		})
-	}
-}
-
-func TestAheadIsInverseOfDistanceTo(t *testing.T) {
-	for from := range numColors {
-		for distance := 1; distance <= int(numColors); distance++ {
-			if got := from.distanceTo(from.ahead(distance)); got != distance {
-				t.Errorf("%v.distanceTo(%v.ahead(%d)) = %d", from, from, distance, got)
-			}
-		}
-	}
-}
-
-func TestTakeFurthestFrom(t *testing.T) {
-	tests := []struct {
-		name          string
-		remaining     string
-		from          Color
-		want          Color
-		wantOK        bool
-		wantRemaining string
-	}{
-		{name: "same color is a whole cycle", remaining: "rgg", from: Green, want: Green, wantOK: true, wantRemaining: "rg"},
-		{name: "otherwise the color behind", remaining: "ybb", from: Red, want: Blue, wantOK: true, wantRemaining: "yb"},
-		{name: "wraps around the cycle", remaining: "yv", from: Orange, want: Violet, wantOK: true, wantRemaining: "y"},
-		{name: "color just ahead as the last resort", remaining: "o", from: Red, want: Orange, wantOK: true, wantRemaining: ""},
-		{name: "nothing left", remaining: "", from: Red, wantOK: false, wantRemaining: ""},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			remaining := countColors(mustParse(t, tt.remaining))
-			got, ok := remaining.takeFurthestFrom(tt.from)
-			if got != tt.want || ok != tt.wantOK {
-				t.Errorf("takeFurthestFrom(%v) = %v, %t, want %v, %t", tt.from, got, ok, tt.want, tt.wantOK)
-			}
-			if want := countColors(mustParse(t, tt.wantRemaining)); remaining != want {
-				t.Errorf("remaining = %v, want %v", remaining, want)
-			}
-		})
-	}
-}
-
 func TestRearrange(t *testing.T) {
 	tests := []struct {
 		name    string
