@@ -119,40 +119,25 @@ func TestParts(t *testing.T) {
 	}
 }
 
-func TestExamples(t *testing.T) {
-	tests := []struct {
-		name    string
-		example int
-		part    func([]Color) int
-		want    int
-	}{
-		{name: "part 1", example: 1, part: Part1, want: 16},
-		{name: "part 2", example: 2, part: Part2, want: 32},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			program := mustParse(t, aoctest.Example(t, 2, tt.example))
-			if got := tt.part(program); got != tt.want {
-				t.Errorf("answer = %d, want %d", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestAnswers(t *testing.T) {
-	program := mustParse(t, aoctest.Input(t, 2))
+	day := Puzzle()
 	tests := []struct {
-		name string
-		part func([]Color) int
-		want int
+		name  string
+		part  puzzle.Part
+		input string
+		want  int
 	}{
-		{name: "part 1", part: Part1, want: 3600},
-		{name: "part 2", part: Part2, want: 5911},
+		{name: "part 1 example", part: day.Part1, input: aoctest.Example(t, 2, 1), want: 16},
+		{name: "part 2 example", part: day.Part2, input: aoctest.Example(t, 2, 2), want: 32},
+		{name: "part 1", part: day.Part1, input: aoctest.Input(t, 2), want: 3600},
+		{name: "part 2", part: day.Part2, input: aoctest.Input(t, 2), want: 5911},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := tt.part(program); got != tt.want {
-				t.Errorf("answer = %d, want %d", got, tt.want)
+			got, err := tt.part(tt.input)
+			aoctest.CheckErr(t, err, nil)
+			if got != tt.want {
+				t.Errorf("answer = %v, want %d", got, tt.want)
 			}
 		})
 	}
@@ -163,22 +148,16 @@ func TestPuzzle(t *testing.T) {
 	if day.Number != 2 {
 		t.Errorf("Number = %d, want 2", day.Number)
 	}
-	tests := []struct {
+	parts := []struct {
 		name string
 		part puzzle.Part
-		want int
 	}{
-		{name: "part 1", part: day.Part1, want: 16},
-		{name: "part 2", part: day.Part2, want: 32},
+		{name: "part 1", part: day.Part1},
+		{name: "part 2", part: day.Part2},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, err := tt.part("rybryb\n")
-			aoctest.CheckErr(t, err, nil)
-			if got != tt.want {
-				t.Errorf("answer = %v, want %d", got, tt.want)
-			}
-			_, err = tt.part("oxb\n")
+	for _, p := range parts {
+		t.Run(p.name, func(t *testing.T) {
+			_, err := p.part("oxb\n")
 			aoctest.CheckErr(t, err, errUnknownColor)
 		})
 	}

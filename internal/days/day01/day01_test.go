@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/amoilanen/advent-of-code-2026/internal/aoctest"
+	"github.com/amoilanen/advent-of-code-2026/internal/puzzle"
 )
 
 func mustParse(tb testing.TB, input string) []int {
@@ -104,50 +105,46 @@ func TestPart2(t *testing.T) {
 	}
 }
 
-func TestExample(t *testing.T) {
+func TestRankExample(t *testing.T) {
 	ids := mustParse(t, aoctest.Example(t, 1, 1))
 	tests := []struct {
-		name     string
-		order    countOrder
-		part     func([]int) (int, error)
-		wantIDs  []int
-		wantPart int
+		name  string
+		order countOrder
+		want  []int
 	}{
-		{name: "part 1", order: mostCommonFirst, part: Part1, wantIDs: []int{57, 43, 76}, wantPart: 186276},
-		{name: "part 2", order: leastCommonFirst, part: Part2, wantIDs: []int{55, 45, 78}, wantPart: 193050},
+		{name: "most common first", order: mostCommonFirst, want: []int{57, 43, 76}},
+		{name: "least common first", order: leastCommonFirst, want: []int{55, 45, 78}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			gotIDs, err := rank(ids, 3, tt.order)
+			got, err := rank(ids, 3, tt.order)
 			aoctest.CheckErr(t, err, nil)
-			if !slices.Equal(gotIDs, tt.wantIDs) {
-				t.Errorf("rank() = %v, want %v", gotIDs, tt.wantIDs)
-			}
-			got, err := tt.part(ids)
-			aoctest.CheckErr(t, err, nil)
-			if got != tt.wantPart {
-				t.Errorf("answer = %d, want %d", got, tt.wantPart)
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("rank() = %v, want %v", got, tt.want)
 			}
 		})
 	}
 }
 
 func TestAnswers(t *testing.T) {
-	ids := mustParse(t, aoctest.Input(t, 1))
+	day := Puzzle()
 	tests := []struct {
-		name string
-		part func([]int) (int, error)
-		want int
+		name  string
+		part  puzzle.Part
+		input string
+		want  int
 	}{
-		{name: "part 1", part: Part1, want: 43117448},
-		{name: "part 2", part: Part2, want: 9623400},
+		{name: "part 1 example", part: day.Part1, input: aoctest.Example(t, 1, 1), want: 186276},
+		{name: "part 2 example", part: day.Part2, input: aoctest.Example(t, 1, 1), want: 193050},
+		{name: "part 1", part: day.Part1, input: aoctest.Input(t, 1), want: 43117448},
+		{name: "part 2", part: day.Part2, input: aoctest.Input(t, 1), want: 9623400},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := tt.part(ids)
+			got, err := tt.part(tt.input)
 			aoctest.CheckErr(t, err, nil)
 			if got != tt.want {
-				t.Errorf("answer = %d, want %d", got, tt.want)
+				t.Errorf("answer = %v, want %d", got, tt.want)
 			}
 		})
 	}
@@ -158,16 +155,22 @@ func TestPuzzle(t *testing.T) {
 	if day.Number != 1 {
 		t.Errorf("Number = %d, want 1", day.Number)
 	}
-	const input = "1\n2\n2\n3\n3\n3\n4\n4\n4\n4\n"
-	got, err := day.Part1(input)
-	aoctest.CheckErr(t, err, nil)
-	if got != 4*3*2 {
-		t.Errorf("Part1() = %v, want %d", got, 4*3*2)
+	tests := []struct {
+		name    string
+		part    puzzle.Part
+		input   string
+		wantErr error
+	}{
+		{name: "part 1: invalid ID", part: day.Part1, input: "57\nabc\n", wantErr: strconv.ErrSyntax},
+		{name: "part 1: too few IDs", part: day.Part1, input: "57\n", wantErr: errTooFewIDs},
+		{name: "part 2: invalid ID", part: day.Part2, input: "57\nabc\n", wantErr: strconv.ErrSyntax},
+		{name: "part 2: too few IDs", part: day.Part2, input: "57\n", wantErr: errTooFewIDs},
 	}
-	got, err = day.Part2(input)
-	aoctest.CheckErr(t, err, nil)
-	if got != 1*2*3 {
-		t.Errorf("Part2() = %v, want %d", got, 1*2*3)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := tt.part(tt.input)
+			aoctest.CheckErr(t, err, tt.wantErr)
+		})
 	}
 }
 
