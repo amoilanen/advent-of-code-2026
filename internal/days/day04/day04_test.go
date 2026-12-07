@@ -84,6 +84,9 @@ func TestMinInstructions(t *testing.T) {
 		{name: "illegible colors force a longer cycle", barcode: "o??v???y", want: 5},
 		{name: "cycle with repeated color", barcode: "??bg?v??", want: 4},
 		{name: "only the last color differs", barcode: "rrrrg", want: 5},
+		{name: "fits fewer instructions but not more", barcode: "rgrgr", want: 2},
+		{name: "conflict only at a multiple of the count", barcode: "r?????g?", want: 4},
+		{name: "joined example", barcode: "rro???g?g?????r???????g???yy?v?o???vb?g???y??v?or????r?o????????r??v?r", want: 16},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -113,6 +116,26 @@ func TestPart1(t *testing.T) {
 	}
 }
 
+func TestPart2(t *testing.T) {
+	tests := []struct {
+		name     string
+		barcodes []Barcode
+		want     int
+	}{
+		{name: "no barcodes", barcodes: nil, want: 0},
+		{name: "single barcode", barcodes: []Barcode{"rgbrgbrgbr"}, want: 3},
+		{name: "cycle across lines", barcodes: []Barcode{"rgb", "rg", "brg"}, want: 3},
+		{name: "lines that fit alone conflict when joined", barcodes: []Barcode{"rr", "gg"}, want: 4},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := Part2(tt.barcodes); got != tt.want {
+				t.Errorf("Part2(%q) = %d, want %d", tt.barcodes, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestAnswers(t *testing.T) {
 	day := Puzzle()
 	tests := []struct {
@@ -123,6 +146,8 @@ func TestAnswers(t *testing.T) {
 	}{
 		{name: "part 1 example", part: day.Part1, input: aoctest.Example(t, 4, 1), want: 16},
 		{name: "part 1", part: day.Part1, input: aoctest.Input(t, 4), want: 8148},
+		{name: "part 2 example", part: day.Part2, input: aoctest.Example(t, 4, 2), want: 16},
+		{name: "part 2", part: day.Part2, input: aoctest.Input(t, 4), want: 1705},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -148,6 +173,8 @@ func TestPuzzle(t *testing.T) {
 	}{
 		{name: "part 1: unknown color", part: day.Part1, input: "rx\n", wantErr: errUnknownColor},
 		{name: "part 1: empty barcode", part: day.Part1, input: "r\n\ng\n", wantErr: errEmptyBarcode},
+		{name: "part 2: unknown color", part: day.Part2, input: "rx\n", wantErr: errUnknownColor},
+		{name: "part 2: empty barcode", part: day.Part2, input: "r\n\ng\n", wantErr: errEmptyBarcode},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -157,10 +184,21 @@ func TestPuzzle(t *testing.T) {
 	}
 }
 
-func BenchmarkPart1(b *testing.B) {
+func BenchmarkParts(b *testing.B) {
 	barcodes, err := Parse(aoctest.Input(b, 4))
 	aoctest.CheckErr(b, err, nil)
-	for b.Loop() {
-		Part1(barcodes)
+	parts := []struct {
+		name string
+		part func([]Barcode) int
+	}{
+		{name: "part 1", part: Part1},
+		{name: "part 2", part: Part2},
+	}
+	for _, p := range parts {
+		b.Run(p.name, func(b *testing.B) {
+			for b.Loop() {
+				p.part(barcodes)
+			}
+		})
 	}
 }
