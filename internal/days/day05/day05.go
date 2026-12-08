@@ -3,7 +3,7 @@ package day05
 import (
 	"errors"
 	"fmt"
-	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -23,8 +23,14 @@ const (
 const (
 	// initialDisplay is the value the screen shows before any button is pressed.
 	initialDisplay = 0
-	// maxPresses is how many buttons the Elves are willing to press.
-	maxPresses  = 3
+	// maxDisplay is the largest value the four digit screen shows.
+	maxDisplay = 9999
+	// part1Presses is how many buttons the Elves are willing to press in part 1.
+	part1Presses = 3
+	// anyNumberOfPresses is how many buttons the Elves press in part 2.
+	anyNumberOfPresses = math.MaxInt
+	// unreachable marks the values no sequence of presses brings on the screen.
+	unreachable = -1
 	octalBase   = 8
 	decimalBase = 10
 )
@@ -36,17 +42,18 @@ var (
 	errDivisionByZero  = errors.New("division by zero")
 )
 
-// Button changes the value on the screen of the microwave when pressed.
-// Values on the screen are never negative.
+// Button is a button of the microwave. Apply returns the value pressing it
+// computes from the displayed value, which may have more digits than the
+// screen shows; see press. Values are never negative.
 type Button interface {
-	Press(display int) int
+	Apply(display int) int
 }
 
 // appendDigits is the button [A]: it writes the digits A after the displayed
 // value, or in place of it when the screen shows 0.
 type appendDigits string
 
-func (digits appendDigits) Press(display int) int {
+func (digits appendDigits) Apply(display int) int {
 	if display == 0 {
 		return decimalValue(string(digits))
 	}
@@ -56,7 +63,7 @@ func (digits appendDigits) Press(display int) int {
 // multiplyBy is the button [*A].
 type multiplyBy int
 
-func (factor multiplyBy) Press(display int) int {
+func (factor multiplyBy) Apply(display int) int {
 	return display * int(factor)
 }
 
@@ -64,7 +71,7 @@ func (factor multiplyBy) Press(display int) int {
 // division does for values that are never negative.
 type divideBy int
 
-func (divisor divideBy) Press(display int) int {
+func (divisor divideBy) Apply(display int) int {
 	return display / int(divisor)
 }
 
@@ -75,7 +82,7 @@ type replaceDigits struct {
 	from, to string
 }
 
-func (r replaceDigits) Press(display int) int {
+func (r replaceDigits) Apply(display int) int {
 	return decimalValue(strings.ReplaceAll(strconv.Itoa(display), r.from, r.to))
 }
 
@@ -83,7 +90,7 @@ func (r replaceDigits) Press(display int) int {
 // as a decimal number.
 type toOctal struct{}
 
-func (toOctal) Press(display int) int {
+func (toOctal) Apply(display int) int {
 	return decimalValue(strconv.FormatInt(int64(display), octalBase))
 }
 
@@ -91,8 +98,18 @@ func (toOctal) Press(display int) int {
 // which also turns a single digit value into 0, as the button does.
 type backspace struct{}
 
-func (backspace) Press(display int) int {
+func (backspace) Apply(display int) int {
 	return display / decimalBase
+}
+
+// press returns the value the screen shows after pressing the button. The
+// screen shows at most four digits, so a press that would show more does
+// nothing.
+func press(button Button, display int) int {
+	if shown := button.Apply(display); shown <= maxDisplay {
+		return shown
+	}
+	return display
 }
 
 // Puzzle returns the solution of day 5.
@@ -100,6 +117,7 @@ func Puzzle() puzzle.Day {
 	return puzzle.Day{
 		Number: 5,
 		Part1:  puzzle.Solve(Parse, puzzle.Infallible(Part1)),
+		Part2:  puzzle.Solve(Parse, puzzle.Infallible(Part2)),
 	}
 }
 
@@ -186,8 +204,9 @@ func isNumber(text string) bool {
 
 // decimalValue returns the value of a run of decimal digits.
 //
-// Like multiplyBy, it assumes the value fits into an int, which values reached
-// with a few presses do by far.
+// Like multiplyBy, it assumes the value fits into an int, which values computed
+// from the at most four digits on the screen do, unless a button holds a
+// number of absurdly many digits.
 func decimalValue(digits string) int {
 	value := 0
 	for _, digit := range digits {
@@ -199,37 +218,52 @@ func decimalValue(digits string) int {
 // Part1 returns the sum of all distinct values the screen can show after at
 // most three button presses.
 func Part1(buttons []Button) int {
+	return sumReachableWithin(buttons, part1Presses)
+}
+
+// Part2 returns the sum of all distinct values the screen can show after any
+// number of button presses.
+func Part2(buttons []Button) int {
+	return sumReachableWithin(buttons, anyNumberOfPresses)
+}
+
+// sumReachableWithin returns the sum of all distinct values the screen can
+// show after at most maxPresses button presses.
+func sumReachableWithin(buttons []Button, maxPresses int) int {
 	sum := 0
-	for _, value := range reachable(buttons, maxPresses) {
-		sum += value
+	for value, presses := range fewestPresses(buttons) {
+		if presses != unreachable && presses <= maxPresses {
+			sum += value
+		}
 	}
 	return sum
 }
 
-// reachable returns, in increasing order, every value the screen can show
-// after at most the given number of presses, starting from initialDisplay.
+// fewestPresses returns, indexed by every value the screen can show, the
+// fewest button presses that bring the value on the screen, starting from
+// initialDisplay, or unreachable if no presses do.
 //
-// The values are explored breadth first, one press at a time, so each value is
-// first seen with the fewest presses that reach it. The frontier holds only the
-// values the latest press reached for the first time, and only those are
-// pressed on further: a value seen before has already had every button pressed
-// on it, back when it had more presses left, so pressing on it again could
-// only reach values that have already been seen.
-func reachable(buttons []Button, presses int) []int {
-	seen := map[int]bool{initialDisplay: true}
-	frontier := []int{initialDisplay}
-	for range presses {
-		var next []int
-		for _, display := range frontier {
-			for _, button := range buttons {
-				shown := button.Press(display)
-				if !seen[shown] {
-					seen[shown] = true
-					next = append(next, shown)
-				}
+// The values form a graph, with an edge from each value to the value every
+// button turns it into, and the fewest presses are the shortest paths from
+// initialDisplay. A breadth first search finds them: the queue holds the values
+// in the order they were first reached, so in increasing order of presses, and
+// a value is reached first along a shortest path. Only a newly reached value is
+// queued, so the search visits each of the at most 10000 values of the screen
+// once and ends when no unvisited value is reachable any more.
+func fewestPresses(buttons []Button) []int {
+	presses := slices.Repeat([]int{unreachable}, maxDisplay+1)
+	presses[initialDisplay] = 0
+	queue := []int{initialDisplay}
+	for len(queue) > 0 {
+		display := queue[0]
+		queue = queue[1:]
+		for _, button := range buttons {
+			shown := press(button, display)
+			if presses[shown] == unreachable {
+				presses[shown] = presses[display] + 1
+				queue = append(queue, shown)
 			}
 		}
-		frontier = next
 	}
-	return slices.Sorted(maps.Keys(seen))
+	return presses
 }
