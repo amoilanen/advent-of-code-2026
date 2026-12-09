@@ -21,15 +21,27 @@ const (
 	// every other light of a grid of side at least 3 has 3 or 4 connections.
 	cornerConnections = 2
 	cornersPerGrid    = 4
+	// part2Light is the light whose coordinates part 2 asks for.
+	part2Light LightID = 2026
 )
+
+// puzzleAnchors orient the grid in part 2.
+var puzzleAnchors = [3]Anchor{
+	{Light: 1, At: Point{X: 47, Y: 30}},
+	{Light: 2, At: Point{X: 29, Y: 59}},
+	{Light: 3, At: Point{X: 56, Y: 35}},
+}
 
 var (
 	errMissingSeparator = errors.New("missing dash after the light ID")
 	errInvalidID        = errors.New("invalid light ID")
 	errSelfConnection   = errors.New("light connected to itself")
 	errNotSquare        = errors.New("number of lights is not a square")
-	errNoMiddle         = errors.New("grid of even side has no middle light")
 	errNotGrid          = errors.New("wiring is not a square grid")
+	errNoMiddle         = errors.New("grid of even side has no middle light")
+	errUnknownLight     = errors.New("unknown light")
+	errNoOrientation    = errors.New("no orientation of the grid puts every anchor light at its point")
+	errAmbiguousAnchors = errors.New("anchor lights fit several orientations of the grid")
 )
 
 // LightID identifies a light of the grid.
@@ -39,11 +51,35 @@ type LightID int
 // both ways, so each one is listed under both of its lights.
 type Wiring map[LightID][]LightID
 
+// Point is a position on the plane. In the layout of a grid, X is the column
+// and Y the row of a light, both counted from 0.
+type Point struct{ X, Y int }
+
+// String formats the point as the puzzle expects its answer, such as "12,22".
+func (p Point) String() string {
+	return fmt.Sprintf("%d,%d", p.X, p.Y)
+}
+
+func (p Point) add(q Point) Point {
+	return Point{X: p.X + q.X, Y: p.Y + q.Y}
+}
+
+func (p Point) sub(q Point) Point {
+	return Point{X: p.X - q.X, Y: p.Y - q.Y}
+}
+
+// Anchor puts a light at a point of the plane.
+type Anchor struct {
+	Light LightID
+	At    Point
+}
+
 // Puzzle returns the solution of day 6.
 func Puzzle() puzzle.Day {
 	return puzzle.Day{
 		Number: 6,
 		Part1:  puzzle.Solve(Parse, Part1),
+		Part2:  puzzle.Solve(Parse, Part2),
 	}
 }
 
@@ -115,26 +151,149 @@ func (w Wiring) connect(a, b LightID) {
 
 // Part1 returns the ID of the light in the middle of the grid.
 //
-// In a grid of side n, with rows and columns numbered from 0, the light in row
-// r and column c is r+c wires away from the corner (0, 0) and r+(n-1-c) wires
-// away from the corner (0, n-1). Both distances equal n-1 only if c = (n-1)/2
-// and r = (n-1)/2, so the middle light is the single light n-1 wires away from
-// every corner. The corners are the only lights with two connections, and
-// breadth first searches from them find the distances, so neither the layout
-// nor the orientation of the grid needs to be reconstructed.
+// In a grid of side n, the light in column x and row y is x+y wires away from
+// the corner (0, 0) and (n-1-x)+y wires away from the corner (n-1, 0). Both
+// distances equal n-1 only if x = y = (n-1)/2, so the middle light is the
+// light n-1 wires away from every corner.
 func Part1(w Wiring) (LightID, error) {
-	side, err := w.side()
+	g, err := w.grid()
 	if err != nil {
 		return 0, err
 	}
-	if side%2 == 0 {
-		return 0, fmt.Errorf("%w: side %d", errNoMiddle, side)
+	if g.side%2 == 0 {
+		return 0, fmt.Errorf("%w: side %d", errNoMiddle, g.side)
+	}
+	for light := range w {
+		if g.isAtDistanceFromEveryCorner(light, g.side-1) {
+			return light, nil
+		}
+	}
+	return 0, fmt.Errorf("%w: no light %d wires away from every corner", errNotGrid, g.side-1)
+}
+
+// Part2 returns the coordinates of light 2026 once the grid is flipped,
+// rotated and moved to put the anchor lights of the puzzle at their points.
+func Part2(w Wiring) (Point, error) {
+	return w.placedPosition(part2Light, puzzleAnchors)
+}
+
+// placedPosition returns where the light goes once the grid is flipped,
+// rotated and moved to put every anchor light at its point. Exactly one
+// orientation of the grid must fit the anchors: anchors along a single row,
+// for one, fit a flip across that row as well.
+func (w Wiring) placedPosition(light LightID, anchors [3]Anchor) (Point, error) {
+	g, err := w.grid()
+	if err != nil {
+		return Point{}, err
+	}
+	if _, known := w[light]; !known {
+		return Point{}, fmt.Errorf("%w %d", errUnknownLight, light)
+	}
+	fits := 0
+	var placed Point
+	for _, o := range g.orientations() {
+		positions := g.layout(o)
+		if offset, ok := positions.offsetFitting(anchors); ok {
+			fits++
+			placed = positions[light].add(offset)
+		}
+	}
+	switch fits {
+	case 0:
+		return Point{}, errNoOrientation
+	case 1:
+		return placed, nil
+	default:
+		return Point{}, fmt.Errorf("%w: %d orientations fit", errAmbiguousAnchors, fits)
+	}
+}
+
+// grid is the wiring of a square grid with what both parts need to know
+// about it: its side, its corners, and how far each light is from each corner.
+type grid struct {
+	side       int
+	corners    []LightID
+	fromCorner map[LightID]map[LightID]int
+}
+
+// grid trusts the wiring to be a square grid, as the puzzle promises, and
+// checks only what keeps the solution meaningful: n² lights and four corners,
+// the only lights with two connections.
+func (w Wiring) grid() (grid, error) {
+	side, err := w.side()
+	if err != nil {
+		return grid{}, err
 	}
 	corners := w.corners()
 	if len(corners) != cornersPerGrid {
-		return 0, fmt.Errorf("%w: %d corners, want %d", errNotGrid, len(corners), cornersPerGrid)
+		return grid{}, fmt.Errorf("%w: %d corners, want %d", errNotGrid, len(corners), cornersPerGrid)
 	}
-	return w.lightAtDistanceFromAll(corners, side-1)
+	fromCorner := make(map[LightID]map[LightID]int, len(corners))
+	for _, corner := range corners {
+		fromCorner[corner] = w.distancesFrom(corner)
+	}
+	return grid{side: side, corners: corners, fromCorner: fromCorner}, nil
+}
+
+// isAtDistanceFromEveryCorner reports whether the light is the given number
+// of wires away from each corner. A light a corner does not reach reads as 0
+// wires away, which is never the distance asked for, n-1 with n at least 2.
+func (g grid) isAtDistanceFromEveryCorner(light LightID, distance int) bool {
+	for _, corner := range g.corners {
+		if g.fromCorner[corner][light] != distance {
+			return false
+		}
+	}
+	return true
+}
+
+// orientation fixes how the grid lies: corner origin at (0, 0) and corner
+// along, next to it along a side, at (n-1, 0).
+type orientation struct {
+	origin, along LightID
+}
+
+// orientations returns the eight ways to lay out the grid: any of its four
+// corners at (0, 0), with either of the two corners n-1 wires away from it
+// at (n-1, 0); the opposite corner is 2(n-1) wires away.
+func (g grid) orientations() []orientation {
+	var orientations []orientation
+	for _, origin := range g.corners {
+		for _, along := range g.corners {
+			if g.fromCorner[origin][along] == g.side-1 {
+				orientations = append(orientations, orientation{origin: origin, along: along})
+			}
+		}
+	}
+	return orientations
+}
+
+// layout is the column and row of every light, both counted from 0.
+type layout map[LightID]Point
+
+// layout returns the position of every light in the orientation: the light at
+// (x, y) is x+y wires away from origin and (n-1-x)+y wires away from along.
+func (g grid) layout(o orientation) layout {
+	fromOrigin, fromAlong := g.fromCorner[o.origin], g.fromCorner[o.along]
+	positions := make(layout, len(fromOrigin))
+	for light, distance := range fromOrigin {
+		y := (distance + fromAlong[light] - (g.side - 1)) / 2
+		positions[light] = Point{X: distance - y, Y: y}
+	}
+	return positions
+}
+
+// offsetFitting returns the offset that moves every anchor light from its
+// position in the layout to its point, and reports whether there is one.
+func (l layout) offsetFitting(anchors [3]Anchor) (Point, bool) {
+	offset := anchors[0].At.sub(l[anchors[0].Light])
+	for _, anchor := range anchors {
+		position, known := l[anchor.Light]
+		if !known || position.add(offset) != anchor.At {
+			return Point{}, false
+		}
+	}
+	return offset, true
 }
 
 // side returns the number of lights on each side of the square grid.
@@ -146,7 +305,8 @@ func (w Wiring) side() (int, error) {
 	return side, nil
 }
 
-// corners returns the lights connected to exactly two other lights.
+// corners returns the lights connected to exactly two other lights, in
+// increasing order, so that the orientations always come in the same order.
 func (w Wiring) corners() []LightID {
 	var corners []LightID
 	for light, connected := range w {
@@ -154,35 +314,8 @@ func (w Wiring) corners() []LightID {
 			corners = append(corners, light)
 		}
 	}
+	slices.Sort(corners)
 	return corners
-}
-
-// lightAtDistanceFromAll returns the single light that is the given number of
-// wires away from each of the sources.
-func (w Wiring) lightAtDistanceFromAll(sources []LightID, distance int) (LightID, error) {
-	distancesFromSources := make([]map[LightID]int, len(sources))
-	for i, source := range sources {
-		distancesFromSources[i] = w.distancesFrom(source)
-	}
-	var found []LightID
-	for light := range w {
-		if isAtDistanceFromAll(light, distance, distancesFromSources) {
-			found = append(found, light)
-		}
-	}
-	if len(found) != 1 {
-		return 0, fmt.Errorf("%w: %d lights at distance %d from every corner, want 1", errNotGrid, len(found), distance)
-	}
-	return found[0], nil
-}
-
-func isAtDistanceFromAll(light LightID, distance int, distancesFromSources []map[LightID]int) bool {
-	for _, distances := range distancesFromSources {
-		if d, reached := distances[light]; !reached || d != distance {
-			return false
-		}
-	}
-	return true
 }
 
 // distancesFrom returns the fewest wires between start and every light it is
